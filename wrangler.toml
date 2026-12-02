@@ -1,0 +1,24 @@
+name = "customadventcalendar-mcp"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+routes = [
+  { pattern = "mcp.customadventcalendar.app", custom_domain = true }
+]
+
+[observability]
+enabled = true
+
+[vars]
+UPSTREAM_ORIGIN = "https://customadventcalendar.app"
+MAIN_SITE_ORIGIN = "https://customadventcalendar.app"
+PUBLIC_ORIGIN = "https://mcp.customadventcalendar.app"
+DEFAULT_SEASON_YEAR = "2026"
+
+# Optional edge KV namespace for cross-isolate rate limiting in production.
+# Create via: npx wrangler kv namespace create RATE_LIMIT_KV
+# Then uncomment and populate the namespace id below:
+# [[kv_namespaces]]
+# binding = "RATE_LIMIT_KV"
+# id = "<your-kv-namespace-id>"
