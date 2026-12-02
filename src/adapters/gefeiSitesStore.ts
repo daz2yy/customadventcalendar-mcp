@@ -106,6 +106,7 @@ export class GeFeiSitesHttpAdapter implements CalendarStoreAdapter {
   private readonly upstreamOrigin: string;
   private readonly fetchFn: typeof fetch;
   private readonly defaultSeasonYear: number;
+  private readonly readSessionJar = new EphemeralCookieJar();
 
   constructor(options: GeFeiSitesAdapterOptions) {
     this.upstreamOrigin = options.upstreamOrigin.replace(/\/+$/, "");
@@ -120,14 +121,17 @@ export class GeFeiSitesHttpAdapter implements CalendarStoreAdapter {
     jar?: EphemeralCookieJar,
     retried = false,
   ): Promise<{ status: number; ok: boolean; data: T }> {
+    const activeJar = jar ?? new EphemeralCookieJar();
     const headers: Record<string, string> = {
       accept: "application/json",
       "user-agent": "customadventcalendar-mcp/1.0",
+      origin: this.upstreamOrigin,
+      referer: `${this.upstreamOrigin}/`,
     };
     if (body) {
       headers["content-type"] = "application/json";
     }
-    const cookieHeader = jar?.toHeader();
+    const cookieHeader = activeJar.toHeader();
     if (cookieHeader) {
       headers.cookie = cookieHeader;
     }
@@ -147,7 +151,7 @@ export class GeFeiSitesHttpAdapter implements CalendarStoreAdapter {
       );
     }
 
-    jar?.capture(response.headers);
+    activeJar.capture(response.headers);
 
     const text = await response.text();
     let parsed: Record<string, unknown> = {};
@@ -159,7 +163,7 @@ export class GeFeiSitesHttpAdapter implements CalendarStoreAdapter {
 
     if (!response.ok) {
       if (parsed.error === "no_session" && !retried) {
-        return this.requestJson<T>(method, path, body, jar, true);
+        return this.requestJson<T>(method, path, body, activeJar, true);
       }
       if (isTurnstileError(response.status, parsed)) {
         throw new TurnstileBlockedError(
@@ -180,6 +184,8 @@ export class GeFeiSitesHttpAdapter implements CalendarStoreAdapter {
     const calRes = await this.requestJson<GfsRecResponse<Record<string, unknown>>>(
       "GET",
       `/_p/calendar/rec/${encodeURIComponent(calendarCode)}`,
+      undefined,
+      this.readSessionJar,
     );
 
     if (calRes.status === 404 || !calRes.ok || !calRes.data.data) {
@@ -415,6 +421,7 @@ export class GeFeiSitesHttpAdapter implements CalendarStoreAdapter {
         field: "pw",
         value: `door-${calendarCode}-${day}`,
       },
+      this.readSessionJar,
     );
 
     if (!res.ok || !res.data.ok || !res.data.data) {
@@ -432,7 +439,6 @@ export class GeFeiSitesHttpAdapter implements CalendarStoreAdapter {
       mode: input.mode,
       tz: 0,
       locale: input.locale || "en",
-      season_year: input.seasonYear,
     };
     if (input.mode === "solo" && input.creatorName) {
       calPayload.maker = input.creatorName;
