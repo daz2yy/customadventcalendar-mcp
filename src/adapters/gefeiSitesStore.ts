@@ -6,12 +6,14 @@ import {
   CalendarStoreAdapter,
   DEFAULT_SEASON_YEAR,
   DomainError,
+  RawDoorMedia,
   StoreCreateCalendarInput,
   StoreCreateCalendarResult,
   StoreSealDoorInput,
   StoreSealDoorResult,
   StoredDoorMeta,
   TurnstileBlockedError,
+  UnlockedDoorBody,
 } from "../types.js";
 
 export function idToScore(id: string): number {
@@ -413,8 +415,10 @@ export class GeFeiSitesHttpAdapter implements CalendarStoreAdapter {
     calendarCode: string,
     day: number,
     bodyId: string,
-  ): Promise<string | null> {
-    const res = await this.requestJson<GfsRecResponse<{ msg?: string }>>(
+  ): Promise<UnlockedDoorBody | null> {
+    const res = await this.requestJson<
+      GfsRecResponse<{ msg?: unknown; media?: unknown; media_json?: unknown }>
+    >(
       "POST",
       `/_p/door-body/rec/${encodeURIComponent(bodyId)}/check`,
       {
@@ -428,7 +432,19 @@ export class GeFeiSitesHttpAdapter implements CalendarStoreAdapter {
       return null;
     }
 
-    return typeof res.data.data.msg === "string" ? res.data.data.msg : null;
+    const record = res.data.data;
+    const hasMsg = typeof record.msg === "string";
+    const rawMedia = record.media !== undefined ? record.media : record.media_json;
+    const hasMedia = rawMedia !== undefined && rawMedia !== null && rawMedia !== "";
+
+    if (!hasMsg && !hasMedia) {
+      return null;
+    }
+
+    return {
+      message: hasMsg ? (record.msg as string) : "",
+      ...(hasMedia ? { media: rawMedia as RawDoorMedia | string } : {}),
+    };
   }
 
   async createCalendar(input: StoreCreateCalendarInput): Promise<StoreCreateCalendarResult> {

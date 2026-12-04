@@ -11,15 +11,19 @@ import {
   DEFAULT_SEASON_YEAR,
   DomainError,
   RateLimiterAdapter,
+  SanitizedDoorMedia,
   ShareIntent,
   SocialPlatform,
   StickerId,
   StoreCreateDoorInput,
+  StoredDoorMeta,
   SupportedLanguage,
   TurnstileBlockedError,
+  UnlockedDoorBody,
 } from "../types.js";
 import { parseCalendarCode, parseRawCalendarCode } from "./calendarCode.js";
 import { getDemoCalendarSnapshot, getDemoDoorBody } from "./demoCalendar.js";
+import { sanitizeDoorMedia } from "./doorMedia.js";
 import {
   validateAndSanitizeLabel,
   validateAndSanitizeMessage,
@@ -93,6 +97,7 @@ export interface UnlockedGiftItem {
   sticker: StickerId;
   label?: string;
   message: string;
+  media?: SanitizedDoorMedia;
 }
 
 export interface UnlockedDoorResult {
@@ -109,6 +114,7 @@ export interface WebReturnHooks {
   keepsakePngHint: string;
   fillOneBackHint: string;
   icsReminderHint: string;
+  mediaPlaybackHint?: string;
 }
 
 export interface OpenGiftDoorResult {
@@ -237,6 +243,7 @@ export class CalendarService {
     sourceChannel: "mcp" | "rest",
     publicOrigin: string,
     day?: number,
+    hasUnlockedMedia = false,
   ): WebReturnHooks {
     const utmSource = sourceChannel === "mcp" ? "mcp" : "api";
     const webUrl = this.buildMainSiteUrl(calendarCode, utmSource, "open_door", day);
@@ -248,6 +255,11 @@ export class CalendarService {
       keepsakePngHint: `Export a 1080×1080 square Keepsake PNG card of this unwrapped Gift Door on the web app: ${webUrl}`,
       fillOneBackHint: `Start your own 24-door Calendar in 10 seconds or attach a Fill One Back gift link on the web app: ${webUrl}`,
       icsReminderHint: `Download a recurring Dec 1–24 .ics reminder or add daily unwrap alerts to Google Calendar on the web app: ${webUrl}`,
+      ...(hasUnlockedMedia
+        ? {
+            mediaPlaybackHint: `Listen to or view this unlocked Gift Door's AI media gift (voice blessing, custom song, illustration, or animated card) directly on the web app: ${webUrl}`,
+          }
+        : {}),
     };
   }
 
@@ -273,12 +285,40 @@ export class CalendarService {
     snapshot: CalendarSnapshot,
     day: number,
     bodyId: string,
-  ): Promise<string> {
+  ): Promise<UnlockedDoorBody> {
     if (snapshot.isDemo) {
-      return getDemoDoorBody(bodyId) ?? "(Sealed note unavailable)";
+      return { message: getDemoDoorBody(bodyId) ?? "(Sealed note unavailable)" };
     }
-    const msg = await this.store.unlockDoorBody(snapshot.calendarCode, day, bodyId);
-    return msg ?? "(Sealed note unavailable)";
+    const body = await this.store.unlockDoorBody(snapshot.calendarCode, day, bodyId);
+    return body ?? { message: "(Sealed note unavailable)" };
+  }
+
+  private async buildUnlockedGiftItem(
+    snapshot: CalendarSnapshot,
+    day: number,
+    entry: StoredDoorMeta,
+    ctx: RequestContext,
+  ): Promise<UnlockedGiftItem> {
+    const body = await this.fetchUnlockedBody(snapshot, day, entry.bodyId);
+    const utmSource = ctx.sourceChannel === "mcp" ? "mcp" : "api";
+    const webPlaybackUrl = this.buildMainSiteUrl(snapshot.calendarCode, utmSource, "open_door", day);
+    const media = sanitizeDoorMedia(body.media, {
+      mainSiteOrigin: this.config.mainSiteOrigin,
+      publicOrigin: this.getPublicOrigin(ctx),
+      webPlaybackUrl,
+    });
+
+    const item: UnlockedGiftItem = {
+      sender: entry.anonymous ? "Secret Snowman" : entry.sender,
+      anonymous: entry.anonymous,
+      sticker: entry.sticker,
+      label: entry.label,
+      message: body.message,
+    };
+    if (media) {
+      item.media = media;
+    }
+    return item;
   }
 
   private buildDoorSummary(
@@ -421,14 +461,7 @@ export class CalendarService {
         const entries = snapshot.doorsByDay[day] ?? [];
         const gifts: UnlockedGiftItem[] = [];
         for (const entry of entries) {
-          const message = await this.fetchUnlockedBody(snapshot, day, entry.bodyId);
-          gifts.push({
-            sender: entry.anonymous ? "Secret Snowman" : entry.sender,
-            anonymous: entry.anonymous,
-            sticker: entry.sticker,
-            label: entry.label,
-            message,
-          });
+          gifts.push(await this.buildUnlockedGiftItem(snapshot, day, entry, ctx));
         }
         unlockedDoors.push({
           day,
@@ -459,6 +492,8 @@ export class CalendarService {
         };
       }
 
+      const hasUnlockedMedia = unlockedDoors.some((d) => d.gifts.some((g) => Boolean(g.media)));
+
       return {
         calendarCode: snapshot.calendarCode,
         isDemo: snapshot.isDemo,
@@ -471,7 +506,13 @@ export class CalendarService {
         unlocked: true,
         seasonStatus: unlockedDoors.length === 24 ? "completed" : "active",
         doors: unlockedDoors,
-        webHooks: this.buildWebHooks(snapshot.calendarCode, ctx.sourceChannel, publicOrigin),
+        webHooks: this.buildWebHooks(
+          snapshot.calendarCode,
+          ctx.sourceChannel,
+          publicOrigin,
+          undefined,
+          hasUnlockedMedia,
+        ),
       };
     }
 
@@ -570,15 +611,10 @@ export class CalendarService {
     const entries = snapshot.doorsByDay[dayNum] ?? [];
     const gifts: UnlockedGiftItem[] = [];
     for (const entry of entries) {
-      const message = await this.fetchUnlockedBody(snapshot, dayNum, entry.bodyId);
-      gifts.push({
-        sender: entry.anonymous ? "Secret Snowman" : entry.sender,
-        anonymous: entry.anonymous,
-        sticker: entry.sticker,
-        label: entry.label,
-        message,
-      });
+      gifts.push(await this.buildUnlockedGiftItem(snapshot, dayNum, entry, ctx));
     }
+
+    const hasUnlockedMedia = gifts.some((g) => Boolean(g.media));
 
     return {
       calendarCode: snapshot.calendarCode,
@@ -607,7 +643,13 @@ export class CalendarService {
           gifts,
         },
       ],
-      webHooks: this.buildWebHooks(snapshot.calendarCode, ctx.sourceChannel, publicOrigin, dayNum),
+      webHooks: this.buildWebHooks(
+        snapshot.calendarCode,
+        ctx.sourceChannel,
+        publicOrigin,
+        dayNum,
+        hasUnlockedMedia,
+      ),
     };
   }
 
@@ -984,11 +1026,11 @@ export class CalendarService {
         );
       }
 
-      const msg = await this.fetchUnlockedBody(snapshot, day, first.bodyId);
+      const body = await this.fetchUnlockedBody(snapshot, day, first.bodyId);
       unlockedQuote = {
         day,
         sender: first.anonymous ? "Secret Snowman" : first.sender,
-        message: msg,
+        message: body.message,
       };
     }
 

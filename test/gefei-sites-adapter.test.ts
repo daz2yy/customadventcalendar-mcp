@@ -268,8 +268,8 @@ describe("GeFeiSitesHttpAdapter upstream origin/referer & session cookie bootstr
       fetchImpl: standalone.fetchImpl,
     });
 
-    const msg1 = await standaloneAdapter.unlockDoorBody("cal0000001", 1, "body000001");
-    expect(msg1).toBe("Warm holiday cocoa awaits!");
+    const body1 = await standaloneAdapter.unlockDoorBody("cal0000001", 1, "body000001");
+    expect(body1).toEqual({ message: "Warm holiday cocoa awaits!" });
     expect(standalone.requests.map((r) => r.pathname)).toEqual([
       "/_p/door-body/rec/body000001/check",
       "/_p/door-body/rec/body000001/check",
@@ -282,8 +282,8 @@ describe("GeFeiSitesHttpAdapter upstream origin/referer & session cookie bootstr
     expect(standalone.requests[1]?.cookie).toContain("gf_vid=sess_1");
 
     // 2. Subsequent unlockDoorBody reuses session cookie without extra no_session roundtrip
-    const msg2 = await standaloneAdapter.unlockDoorBody("cal0000001", 1, "body000001");
-    expect(msg2).toBe("Warm holiday cocoa awaits!");
+    const body2 = await standaloneAdapter.unlockDoorBody("cal0000001", 1, "body000001");
+    expect(body2).toEqual({ message: "Warm holiday cocoa awaits!" });
     expect(standalone.requests).toHaveLength(3);
     expect(standalone.requests[2]?.cookie).toContain("gf_vid=sess_1");
 
@@ -296,8 +296,8 @@ describe("GeFeiSitesHttpAdapter upstream origin/referer & session cookie bootstr
 
     const snap = await readAdapter.getCalendarSnapshot("cal0000001");
     expect(snap?.calendarCode).toBe("cal0000001");
-    const msg3 = await readAdapter.unlockDoorBody("cal0000001", 1, "body000001");
-    expect(msg3).toBe("Warm holiday cocoa awaits!");
+    const body3 = await readAdapter.unlockDoorBody("cal0000001", 1, "body000001");
+    expect(body3).toEqual({ message: "Warm holiday cocoa awaits!" });
 
     const checkReqs = snapshotThenUnlock.requests.filter(
       (r) => r.pathname === "/_p/door-body/rec/body000001/check",
@@ -306,5 +306,71 @@ describe("GeFeiSitesHttpAdapter upstream origin/referer & session cookie bootstr
     expect(checkReqs[0]?.origin).toBe(UPSTREAM);
     expect(checkReqs[0]?.referer).toBe(`${UPSTREAM}/`);
     expect(checkReqs[0]?.cookie).toContain("gf_vid=sess_get_1");
+  });
+
+  it("parses optional door-body.media (object or JSON string) in unlockDoorBody while keeping plain-text backward-compatible", async () => {
+    const mockFetch: typeof fetch = async (input) => {
+      const url = new URL(typeof input === "string" ? input : input.toString());
+      if (url.pathname === "/_p/door-body/rec/bodyvoice1/check") {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            data: {
+              msg: "Merry Christmas from Santa!",
+              media: {
+                type: "audio",
+                kind: "voice",
+                url: "/_a/ai-voice-001.mp3",
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.pathname === "/_p/door-body/rec/bodysong01/check") {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            data: {
+              msg: "Your custom winter song!",
+              media: JSON.stringify({
+                type: "audio",
+                kind: "song",
+                url: "https://customadventcalendar.app/_a/ai-song-001.mp3",
+                cover_url: "https://img.customadventcalendar.app/covers/song-001.png",
+              }),
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ ok: false }), { status: 404 });
+    };
+
+    const adapter = new GeFeiSitesHttpAdapter({
+      upstreamOrigin: UPSTREAM,
+      fetchImpl: mockFetch,
+    });
+
+    const voiceBody = await adapter.unlockDoorBody("cal0000001", 1, "bodyvoice1");
+    expect(voiceBody).toEqual({
+      message: "Merry Christmas from Santa!",
+      media: {
+        type: "audio",
+        kind: "voice",
+        url: "/_a/ai-voice-001.mp3",
+      },
+    });
+
+    const songBody = await adapter.unlockDoorBody("cal0000001", 2, "bodysong01");
+    expect(songBody).toEqual({
+      message: "Your custom winter song!",
+      media: JSON.stringify({
+        type: "audio",
+        kind: "song",
+        url: "https://customadventcalendar.app/_a/ai-song-001.mp3",
+        cover_url: "https://img.customadventcalendar.app/covers/song-001.png",
+      }),
+    });
   });
 });

@@ -31,7 +31,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
     name: "get_calendar_status",
     title: "Get Calendar Status",
     description:
-      `Inspect a 24-day Custom Advent Calendar by its exact 10-character Calendar Code or share link (or try the built-in read-only Demo Calendar '${DEMO_CALENDAR_CODE}'). Returns non-spoiler metadata, Golden Upgrade badge status, wrapped progress, and per-door Unlock Gate countdowns. Never exposes sealed Gift Door messages or lists other Calendars.`,
+      `Inspect a 24-day Custom Advent Calendar by its exact 10-character Calendar Code or share link (or try the built-in read-only Demo Calendar '${DEMO_CALENDAR_CODE}'). Returns non-spoiler metadata, Golden Upgrade badge status, wrapped progress, and per-door Unlock Gate countdowns. Never exposes sealed Gift Door messages, AI media attachments, or lists other Calendars.`,
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -59,7 +59,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
     name: "open_gift_door",
     title: "Open Gift Door",
     description:
-      "Unwrap one or more unlocked Gift Doors (days 1–24, 'today', or 'all_unlocked') on a Calendar. Strictly enforces the server-side December 1–24 Unlock Gate in the provided IANA timezone (default UTC). Future doors remain sealed with non-spoiler countdown metadata; unlocked doors return full notes plus web hooks for Story PNG, Keepsake PNG, Fill One Back, and .ics reminders.",
+      "Unwrap one or more unlocked Gift Doors (days 1–24, 'today', or 'all_unlocked') on a Calendar. Strictly enforces the server-side December 1–24 Unlock Gate in the provided IANA timezone (default UTC). Future doors remain sealed with non-spoiler countdown metadata (never exposing notes or AI media URLs); unlocked doors return full notes, optional sanitized AI media metadata (media_type, media_kind, site-hosted R2 url, optional cover_url, and web_playback_url for audio/image/video gifts), plus web hooks for Story PNG, Keepsake PNG, Fill One Back, and .ics reminders.",
     inputSchema: {
       type: "object",
       additionalProperties: false,

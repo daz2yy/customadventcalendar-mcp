@@ -3,6 +3,8 @@ import {
   SHARE_INTENTS,
   SOCIAL_PLATFORMS,
   SUPPORTED_LANGUAGES,
+  VALID_MEDIA_KINDS,
+  VALID_MEDIA_TYPES,
   VALID_MODES,
   VALID_STICKERS,
   VALID_THEMES,
@@ -32,7 +34,7 @@ export function buildOpenApiSpec(publicOrigin: string, mainSiteOrigin: string): 
           operationId: "get_calendar_status",
           summary: "Get non-spoiler status for a Calendar by exact Calendar Code",
           description:
-            `Returns Calendar metadata, Golden Upgrade status, wrapped progress, and per-door Unlock Gate countdowns for an exact 10-character Calendar Code or '${DEMO_CALENDAR_CODE}'. Never returns sealed message bodies.`,
+            `Returns Calendar metadata, Golden Upgrade status, wrapped progress, and per-door Unlock Gate countdowns for an exact 10-character Calendar Code or '${DEMO_CALENDAR_CODE}'. Never returns sealed message bodies or AI media attachments.`,
           parameters: [
             {
               name: "code",
@@ -68,7 +70,7 @@ export function buildOpenApiSpec(publicOrigin: string, mainSiteOrigin: string): 
           operationId: "open_gift_door",
           summary: "Open unlocked Gift Door(s) with strict server-side Unlock Gate",
           description:
-            "Unwraps a specific day (1–24), 'today', or 'all_unlocked' after verifying the server-side December 1–24 Unlock Gate in the provided IANA timezone. Future doors return non-spoiler countdown metadata only.",
+            "Unwraps a specific day (1–24), 'today', or 'all_unlocked' after verifying the server-side December 1–24 Unlock Gate in the provided IANA timezone. Future doors return non-spoiler countdown metadata only (never leaking notes or AI media URLs). Unlocked doors include full notes, optional sanitized AI media metadata (media_type, media_kind, site-hosted R2 url, optional cover_url, and web_playback_url), and web return hooks.",
           parameters: [
             {
               name: "code",
@@ -93,10 +95,61 @@ export function buildOpenApiSpec(publicOrigin: string, mainSiteOrigin: string): 
           ],
           responses: {
             "200": {
-              description: "Unlocked Gift Door content (or non-spoiler locked countdown metadata) plus web return hooks",
+              description:
+                "Unlocked Gift Door content (with optional sanitized AI media metadata and web_playback_url) or non-spoiler locked countdown metadata plus web return hooks",
               content: {
                 "application/json": {
-                  schema: { type: "object" },
+                  schema: {
+                    type: "object",
+                    properties: {
+                      calendarCode: { type: "string" },
+                      unlocked: { type: "boolean" },
+                      doors: {
+                        type: "array",
+                        description: "Empty array when locked by the server-side Unlock Gate.",
+                        items: {
+                          type: "object",
+                          properties: {
+                            day: { type: "integer", minimum: 1, maximum: 24 },
+                            unlocksAtIso: { type: "string", format: "date-time" },
+                            empty: { type: "boolean" },
+                            gifts: {
+                              type: "array",
+                              items: {
+                                type: "object",
+                                required: ["sender", "anonymous", "sticker", "message"],
+                                properties: {
+                                  sender: { type: "string" },
+                                  anonymous: { type: "boolean" },
+                                  sticker: { type: "string", enum: [...VALID_STICKERS] },
+                                  label: { type: "string" },
+                                  message: { type: "string" },
+                                  media: {
+                                    $ref: "#/components/schemas/SanitizedDoorMedia",
+                                  },
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                      webHooks: {
+                        type: "object",
+                        properties: {
+                          webUrl: { type: "string", format: "uri" },
+                          shareUrl: { type: "string", format: "uri" },
+                          storyPngHint: { type: "string" },
+                          keepsakePngHint: { type: "string" },
+                          fillOneBackHint: { type: "string" },
+                          icsReminderHint: { type: "string" },
+                          mediaPlaybackHint: {
+                            type: "string",
+                            description: "Present only when unlocked door(s) include valid AI media.",
+                          },
+                        },
+                      },
+                    },
+                  },
                 },
               },
             },
@@ -235,6 +288,43 @@ export function buildOpenApiSpec(publicOrigin: string, mainSiteOrigin: string): 
         },
       },
     },
+    components: {
+      schemas: {
+        SanitizedDoorMedia: {
+          type: "object",
+          description:
+            "Optional sanitized AI media attachment returned ONLY on unlocked Gift Doors (strictly withheld on locked doors per ADR-0005). Omitted on plain-text doors.",
+          required: ["media_type", "media_kind", "url", "web_playback_url"],
+          properties: {
+            media_type: {
+              type: "string",
+              enum: [...VALID_MEDIA_TYPES],
+              description: "Media category: audio, image, or video.",
+            },
+            media_kind: {
+              type: "string",
+              enum: [...VALID_MEDIA_KINDS],
+              description: "AI Gift Magic modality: voice, song, card, or video.",
+            },
+            url: {
+              type: "string",
+              format: "uri",
+              description: "Normalized site-hosted HTTPS R2 asset URL on customadventcalendar.app.",
+            },
+            cover_url: {
+              type: "string",
+              format: "uri",
+              description: "Optional normalized site-hosted HTTPS cover/poster image URL.",
+            },
+            web_playback_url: {
+              type: "string",
+              format: "uri",
+              description: "Direct customadventcalendar.app link to listen/watch this Gift Door in the browser.",
+            },
+          },
+        },
+      },
+    },
   };
 }
 
@@ -256,7 +346,7 @@ export function buildLlmsTxt(publicOrigin: string, mainSiteOrigin: string): stri
 
 ## Available MCP Tools (5 Canonical Tools)
 1. \`get_calendar_status\`: Inspect a Calendar's non-spoiler metadata, Golden Upgrade badge, wrapped progress, and 24-door Unlock Gate countdowns using an exact 10-character Calendar Code or \`${DEMO_CALENDAR_CODE}\`.
-2. \`open_gift_door\`: Unwrap Gift Doors (days 1–24, \`today\`, or \`all_unlocked\`) under strict server-side December 1–24 Unlock Gate enforcement in any valid IANA timezone (default UTC).
+2. \`open_gift_door\`: Unwrap Gift Doors (days 1–24, \`today\`, or \`all_unlocked\`) under strict server-side December 1–24 Unlock Gate enforcement in any valid IANA timezone (default UTC). Unlocked doors include notes plus optional sanitized AI media metadata (\`audio\`/\`image\`/\`video\`) and a direct web playback link; locked doors never expose notes or media URLs.
 3. \`create_calendar\`: Create a \`friends\` (Friends Fill) or \`solo\` (Make For Someone) Calendar, with optional single-call 24-door batch sealing in \`solo\` mode and a one-time Owner Key claim link.
 4. \`seal_gift_door\`: Seal a holiday note (1–200 chars, no URLs), winter sticker, optional envelope label, and sender name (or Secret Snowman) into a Friends Fill Calendar.
 5. \`prepare_social_share\`: Generate a zero-OAuth Share Pack for X, WhatsApp, Telegram, Threads, Reddit, Facebook, Instagram, or TikTok using \`/s/{code}\` dynamic OG shortlinks without leaking private Gift Door text.

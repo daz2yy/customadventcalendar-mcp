@@ -6,7 +6,7 @@ Standalone TypeScript Cloudflare Worker powering **`https://mcp.customadventcale
 
 - **Remote MCP Server (`POST /mcp`)**: Stateless Streamable HTTP JSON-RPC 2.0 server exposing 5 canonical tools:
   1. `get_calendar_status` — Non-spoiler 24-door overview, Golden Upgrade badge, and Unlock Gate countdowns.
-  2. `open_gift_door` — Strict server-side December 1–24 Unlock Gate (`1–24`, `"today"`, or `"all_unlocked"`) in any valid IANA timezone (default UTC), returning unlocked notes plus main-site visual/retention hooks (`utm_source=mcp`).
+  2. `open_gift_door` — Strict server-side December 1–24 Unlock Gate (`1–24`, `"today"`, or `"all_unlocked"`) in any valid IANA timezone (default UTC), returning unlocked notes, optional sanitized AI media metadata (`audio`/`image`/`video` + `web_playback_url`), and main-site visual/retention hooks (`utm_source=mcp`). Locked doors strictly withhold both notes and media URLs (ADR-0005).
   3. `create_calendar` — Create `friends` (Friends Fill) or `solo` (Make For Someone, with optional single-call 24-door batch sealing) Calendars with a one-time `Owner Key` browser claim link.
   4. `seal_gift_door` — Seal a holiday note, winter sticker, optional envelope label, and sender nickname (or `Secret Snowman`) into a `Friends Fill` Calendar (explicit day or auto-picked first empty door).
   5. `prepare_social_share` — Zero-OAuth, privacy-first `Share Pack` for X, WhatsApp, Telegram, Threads, Reddit, Facebook, Instagram, and TikTok using `/s/{code}` dynamic OG shortlinks.

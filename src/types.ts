@@ -88,6 +88,43 @@ export const STICKER_LABELS: Record<StickerId, string> = {
 export const VALID_MODES = ["friends", "solo"] as const;
 export type CalendarMode = (typeof VALID_MODES)[number];
 
+export const VALID_MEDIA_TYPES = ["audio", "image", "video"] as const;
+export type DoorMediaType = (typeof VALID_MEDIA_TYPES)[number];
+
+export const VALID_MEDIA_KINDS = ["voice", "song", "card", "video"] as const;
+export type DoorMediaKind = (typeof VALID_MEDIA_KINDS)[number];
+
+/**
+ * Raw optional media payload stored inside a `door-body` record on customadventcalendar.app.
+ */
+export interface RawDoorMedia {
+  type?: unknown;
+  kind?: unknown;
+  url?: unknown;
+  cover_url?: unknown;
+}
+
+/**
+ * Sanitized media metadata returned ONLY on unlocked Gift Doors after passing
+ * the server-side Unlock Gate (ADR-0005).
+ */
+export interface SanitizedDoorMedia {
+  media_type: DoorMediaType;
+  media_kind: DoorMediaKind;
+  url: string;
+  cover_url?: string;
+  web_playback_url: string;
+}
+
+/**
+ * Decrypted door-body record returned by CalendarStoreAdapter.unlockDoorBody.
+ * MUST ONLY be fetched after passing the server-side Unlock Gate (ADR-0005).
+ */
+export interface UnlockedDoorBody {
+  message: string;
+  media?: RawDoorMedia | string | null;
+}
+
 export const SOCIAL_PLATFORMS = [
   "x",
   "whatsapp",
@@ -228,7 +265,7 @@ export interface Clock {
 
 export interface CalendarStoreAdapter {
   getCalendarSnapshot(calendarCode: string): Promise<CalendarSnapshot | null>;
-  unlockDoorBody(calendarCode: string, day: number, bodyId: string): Promise<string | null>;
+  unlockDoorBody(calendarCode: string, day: number, bodyId: string): Promise<UnlockedDoorBody | null>;
   createCalendar(input: StoreCreateCalendarInput): Promise<StoreCreateCalendarResult>;
   sealFriendsDoor(input: StoreSealDoorInput): Promise<StoreSealDoorResult>;
 }
