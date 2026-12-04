@@ -173,7 +173,7 @@ async function handleSingleMessage(
             version: "1.0.0",
           },
           instructions:
-            "Custom Advent Calendar MCP Server for customadventcalendar.app. Use exact 10-character Calendar Codes (or try 'DEMO2-XMAS6' for a read-only Demo Calendar). Server-side December 1–24 Unlock Gate is strictly enforced; private Gift Door messages are never exposed early or leaked into public share URLs.",
+            "Custom Advent Calendar MCP Server for customadventcalendar.app. Use exact 10-character Calendar Codes (or try 'DEMO2-XMAS6' for a read-only Demo Calendar). Server-side December 1–24 Unlock Gate is strictly enforced; private Gift Door messages and AI media attachments are never exposed early or leaked into public share URLs.",
         },
       },
       meta: {

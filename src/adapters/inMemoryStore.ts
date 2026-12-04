@@ -8,13 +8,16 @@ import {
   StoreSealDoorResult,
   StoredDoorMeta,
   TurnstileBlockedError,
+  UnlockedDoorBody,
 } from "../types.js";
 import { SystemClock } from "./clock.js";
+
+export type SeedDoorBodyInput = string | UnlockedDoorBody;
 
 interface StoredCalendarRecord {
   snapshot: CalendarSnapshot;
   ownerKey: string;
-  bodies: Map<string, string>;
+  bodies: Map<string, UnlockedDoorBody>;
 }
 
 export interface InMemoryStoreOptions {
@@ -43,17 +46,35 @@ export class InMemoryCalendarStoreAdapter implements CalendarStoreAdapter {
 
   seedCalendar(
     snapshot: CalendarSnapshot,
-    bodies: Record<string, string>,
+    bodies: Record<string, SeedDoorBodyInput>,
     ownerKey = "owner-key-seeded-01",
   ): void {
     const clonedDoors: Record<number, StoredDoorMeta[]> = {};
     for (const [k, list] of Object.entries(snapshot.doorsByDay)) {
       clonedDoors[Number(k)] = list.map((d) => ({ ...d }));
     }
+    const normalizedBodies = new Map<string, UnlockedDoorBody>();
+    for (const [bodyId, raw] of Object.entries(bodies)) {
+      if (typeof raw === "string") {
+        normalizedBodies.set(bodyId, { message: raw });
+      } else {
+        normalizedBodies.set(bodyId, {
+          message: raw.message,
+          ...(raw.media !== undefined
+            ? {
+                media:
+                  raw.media && typeof raw.media === "object"
+                    ? { ...raw.media }
+                    : raw.media,
+              }
+            : {}),
+        });
+      }
+    }
     this.calendars.set(snapshot.calendarCode, {
       snapshot: { ...snapshot, doorsByDay: clonedDoors },
       ownerKey,
-      bodies: new Map(Object.entries(bodies)),
+      bodies: normalizedBodies,
     });
   }
 
@@ -76,13 +97,27 @@ export class InMemoryCalendarStoreAdapter implements CalendarStoreAdapter {
     calendarCode: string,
     day: number,
     bodyId: string,
-  ): Promise<string | null> {
+  ): Promise<UnlockedDoorBody | null> {
     this.onUnlockBodyAttempt?.(calendarCode, day, bodyId);
     const entry = this.calendars.get(calendarCode);
     if (!entry) {
       return null;
     }
-    return entry.bodies.get(bodyId) ?? null;
+    const body = entry.bodies.get(bodyId);
+    if (!body) {
+      return null;
+    }
+    return {
+      message: body.message,
+      ...(body.media !== undefined
+        ? {
+            media:
+              body.media && typeof body.media === "object"
+                ? { ...body.media }
+                : body.media,
+          }
+        : {}),
+    };
   }
 
   async createCalendar(input: StoreCreateCalendarInput): Promise<StoreCreateCalendarResult> {
@@ -96,13 +131,13 @@ export class InMemoryCalendarStoreAdapter implements CalendarStoreAdapter {
     const calendarCode = this.nextId("a");
     const ownerKey = `own_${calendarCode}_${this.seq}`;
     const doorsByDay: Record<number, StoredDoorMeta[]> = {};
-    const bodies = new Map<string, string>();
+    const bodies = new Map<string, UnlockedDoorBody>();
     let sealedDoorsCount = 0;
 
     if (input.mode === "solo" && input.doors) {
       for (const door of input.doors) {
         const bodyId = this.nextId("b");
-        bodies.set(bodyId, door.message);
+        bodies.set(bodyId, { message: door.message });
         doorsByDay[door.day] = [
           {
             day: door.day,
@@ -157,7 +192,7 @@ export class InMemoryCalendarStoreAdapter implements CalendarStoreAdapter {
 
     const bodyId = this.nextId("b");
     const tagId = this.nextId("t");
-    entry.bodies.set(bodyId, input.message);
+    entry.bodies.set(bodyId, { message: input.message });
 
     const list = entry.snapshot.doorsByDay[input.day] ?? [];
     list.push({
