@@ -8,10 +8,13 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "build": "wrangler deploy --dry-run --outdir dist",
+    "build:mod-gateway": "wrangler deploy --dry-run --outdir dist/mod-gateway --config workers/gefeisites-mod-gateway/wrangler.jsonc",
+    "deploy:mod-gateway": "wrangler deploy --config workers/gefeisites-mod-gateway/wrangler.jsonc",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "smoke:live": "node scripts/smoke-live.mjs"
+    "smoke:live": "node scripts/smoke-live.mjs",
+    "smoke:mod-gateway": "node workers/gefeisites-mod-gateway/scripts/smoke-live.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261129.1",
