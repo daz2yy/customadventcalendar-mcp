@@ -5,11 +5,12 @@
  * Reads MOD_GATEWAY_TOKEN from process.env.MOD_GATEWAY_TOKEN (never prints it).
  *
  * Usage:
- *   MOD_GATEWAY_TOKEN="..." node workers/gefeisites-mod-gateway/scripts/smoke-live.mjs --base-url https://gefeisites-mod-gateway.<subdomain>.workers.dev
+ *   MOD_GATEWAY_TOKEN="..." node workers/gefeisites-mod-gateway/scripts/smoke-live.mjs
+ *   MOD_GATEWAY_TOKEN="..." node workers/gefeisites-mod-gateway/scripts/smoke-live.mjs --base-url https://mod.customadventcalendar.app
  */
 
 const args = process.argv.slice(2);
-let baseUrl = process.env.MOD_GATEWAY_BASE_URL || "";
+let baseUrl = process.env.MOD_GATEWAY_BASE_URL || "https://mod.customadventcalendar.app";
 
 for (let i = 0; i < args.length; i += 1) {
   if (args[i] === "--base-url" && args[i + 1]) {

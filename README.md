@@ -56,3 +56,16 @@ node scripts/smoke-live.mjs --base-url http://127.0.0.1:8787
    npm run deploy
    npm run smoke:live
    ```
+
+## Companion Worker: GeFeiSites Moderation Gateway (`mod.customadventcalendar.app`)
+
+[`workers/gefeisites-mod-gateway/`](workers/gefeisites-mod-gateway/README.md) hosts the standalone `$0` Cloudflare Workers AI (`env.AI`) NSFW moderation gateway (`gefeisites-mod-gateway`) compatible with GeFeiSites's `seeapi_base` protocol (`/v1/credits`, `/v1/inferences`, `/v1/inferences/:id`).
+
+- **Required `seeapi_base` for same-account GeFeiSites engines**: **`https://mod.customadventcalendar.app`**
+- **Why not `*.workers.dev`**: Cloudflare blocks same-account Worker-to-`*.workers.dev` `fetch()` subrequests with `HTTP 404` (`error code: 1042`). Binding the Custom Domain `mod.customadventcalendar.app` in `workers/gefeisites-mod-gateway/wrangler.jsonc` allows GeFeiSites Workers on the same Cloudflare account to reach `/v1/credits` and `/v1/inferences` cleanly.
+- Deploy and smoke-verify:
+  ```bash
+  npm run deploy:mod-gateway
+  MOD_GATEWAY_TOKEN="$(security find-generic-password -a "$USER" -s 'gefeisites-mod-gateway-token' -w | tr -d '\n')" \
+    npm run smoke:mod-gateway
+  ```

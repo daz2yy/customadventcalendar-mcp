@@ -5,6 +5,9 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["global_fetch_strictly_public"],
   "workers_dev": true,
+  "routes": [
+    { "pattern": "mod.customadventcalendar.app", "custom_domain": true }
+  ],
   "observability": {
     "enabled": true
   },
